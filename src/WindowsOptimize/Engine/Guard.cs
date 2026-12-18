@@ -28,6 +28,13 @@ namespace WindowsOptimize.Engine
 
         public static bool IsActive => Tasks.Exists(TaskFolder, TaskName);
 
+        /// <summary>Guard độc lập với exe: xoá exe thì Guard vẫn chạy. Ghi cách gỡ ngay trong file danh sách.</summary>
+        const string ListHeader =
+            "# Danh sách app bị chặn cài lại (WindowsOptimize Guard). Mỗi dòng 1 tên gói, hỗ trợ *.\r\n" +
+            "# Guard chạy độc lập với WindowsOptimize.exe (task \\WindowsOptimize\\AppGuard + khoá registry Deprovisioned).\r\n" +
+            "# Gỡ Guard: WindowsOptimize.exe --disable-guard  (hoặc mở exe → Công cụ → Tắt & bỏ chặn tất cả).\r\n" +
+            "# Không còn exe: schtasks /delete /tn \"\\WindowsOptimize\\AppGuard\" /f  rồi xoá thư mục này.\r\n";
+
         public static List<string> BlockList =>
             File.Exists(ListFile)
                 ? File.ReadAllLines(ListFile).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#")).ToList()
@@ -44,9 +51,7 @@ namespace WindowsOptimize.Engine
             var fams = new SortedSet<string>(Families, StringComparer.OrdinalIgnoreCase);
             foreach (var f in families.Where(f => !string.IsNullOrEmpty(f))) fams.Add(f);
 
-            File.WriteAllText(ListFile,
-                "# Danh sách app bị chặn cài lại (WindowsOptimize Guard). Mỗi dòng 1 tên gói, hỗ trợ *.\r\n" +
-                string.Join("\r\n", names) + "\r\n", new UTF8Encoding(false));
+            File.WriteAllText(ListFile, ListHeader + string.Join("\r\n", names) + "\r\n", new UTF8Encoding(false));
             File.WriteAllLines(FamiliesFile, fams);
             WriteScript();
 
@@ -84,7 +89,7 @@ namespace WindowsOptimize.Engine
             var keep = list.Where(n => !Appx.Like(appxName, n)).ToList();
             if (keep.Count != list.Count)
             {
-                File.WriteAllText(ListFile, "# WindowsOptimize Guard\r\n" + string.Join("\r\n", keep) + "\r\n", new UTF8Encoding(false));
+                File.WriteAllText(ListFile, ListHeader + string.Join("\r\n", keep) + "\r\n", new UTF8Encoding(false));
                 Log.Info($"Bỏ chặn {appxName} trong Guard.");
             }
             var fams = Families;

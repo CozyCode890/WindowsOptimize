@@ -135,11 +135,24 @@ catch {{ 'WARN ' + $_.Exception.Message }}
             return set;
         }
 
-        // Mã thoát winget coi như thành công
-        const int AlreadyInstalled = unchecked((int)0x8A150061);
-        const int NoUpgrade = unchecked((int)0x8A15002B);
-        const int RebootRequired = unchecked((int)0x8A150109);
-        const int RebootInitiate = unchecked((int)0x8A15010A);
+        /// <summary>
+        /// App có trên máy không, kể cả khi cài ngoài winget (winget list đối chiếu cả Programs and Features / Appx).
+        /// </summary>
+        public static bool IsListed(string id)
+        {
+            if (Exe == null) return false;
+            var r = Shell.Run(Exe, $"list --id \"{id}\" -e --accept-source-agreements --disable-interactivity", timeoutMs: 120000);
+            return r.Ok && r.Output.IndexOf(id, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // Mã thoát winget coi như thành công (github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/returnCodes.md)
+        const int AlreadyInstalled = unchecked((int)0x8A150061);       // winget: gói đã cài
+        const int NoUpgrade = unchecked((int)0x8A15002B);              // không có bản mới hơn
+        const int InstallerAlreadyInstalled = unchecked((int)0x8A15010D); // installer báo app đã có
+        const int InstallerDowngrade = unchecked((int)0x8A15010E);     // trên máy đang có bản mới hơn
+        const int RebootToFinish = unchecked((int)0x8A150109);
+        const int RebootToInstall = unchecked((int)0x8A15010A);
+        const int RebootInitiated = unchecked((int)0x8A15010B);
 
         public static (bool Ok, string Message) Install(AppDef app, CancellationToken ct)
         {
@@ -162,8 +175,11 @@ catch {{ 'WARN ' + $_.Exception.Message }}
                 tail = r.Output.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Length > 3 && s.IndexOfAny(new[] { '█', '▒' }) < 0) ?? "";
             }
             if (code == 0) return (true, "Đã cài");
-            if (code == AlreadyInstalled || code == NoUpgrade) return (true, "Đã có sẵn");
-            if (code == RebootRequired || code == RebootInitiate || code == 3010) return (true, "Cần khởi động lại");
+            if (code == AlreadyInstalled || code == NoUpgrade || code == InstallerAlreadyInstalled) return (true, "Đã có sẵn");
+            if (code == InstallerDowngrade) return (true, "Đã có sẵn (bản mới hơn)");
+            if (code == RebootToFinish || code == RebootToInstall || code == RebootInitiated || code == 3010) return (true, "Cần khởi động lại");
+            // Installer từ chối cài đè lên app đã có (cài tay, không qua winget) → không phải lỗi cài
+            if (IsListed(app.Id)) return (true, "Đã có sẵn (cài ngoài winget)");
             return (false, $"Lỗi 0x{code:X8} {tail}".Trim());
         }
     }

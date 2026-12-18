@@ -123,6 +123,7 @@ namespace WindowsOptimize
             }
             var msg = $"Sẽ thực hiện:\n\n" +
                       $"  • Gỡ {_vm.RemoveCount} app rác{(_vm.EnableGuard && _vm.RemoveCount > 0 ? " (và chặn cài lại)" : "")}\n" +
+                      (_vm.PreBlockCount > 0 ? $"  • Chặn trước {_vm.PreBlockCount} app rác chưa có trên máy\n" : "") +
                       $"  • {_vm.TweakCount} thay đổi tinh chỉnh\n" +
                       $"  • Cài {_vm.InstallCount} ứng dụng\n\n" +
                       (_vm.CreateRestorePoint ? "Trước đó sẽ tạo điểm khôi phục hệ thống.\n" : "") +
@@ -226,7 +227,7 @@ namespace WindowsOptimize
             System.IO.Directory.CreateDirectory(dir);
             await _vm.LoadAsync();
             await System.Threading.Tasks.Task.Delay(800);
-            _vm.ApplyPreset(Preset.Mine);
+            _vm.ApplyPreset(Preset.Recommended);
             var pages = new (RadioButton Nav, string Name)[] { (NavHome, "1-home"), (NavBloat, "2-bloat"), (NavTweaks, "3-tweaks"), (NavApps, "4-apps"), (NavTools, "5-tools") };
             foreach (var (nav, name) in pages)
             {

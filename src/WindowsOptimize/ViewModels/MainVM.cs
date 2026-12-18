@@ -66,7 +66,9 @@ namespace WindowsOptimize.ViewModels
         public string BloatStatus { get => _scan; set => Set(ref _scan, value); }
         string _appStatus = "Đang kiểm tra app đã cài...";
         public string AppStatus { get => _appStatus; set => Set(ref _appStatus, value); }
-        public string MineSource => _custom != null ? "Đang dùng " + _custom.LoadedFrom : "Đóng gói sẵn trong exe";
+        public string MineSource => _custom != null ? "Đang dùng " + _custom.LoadedFrom : "Chưa có bộ riêng. Tick theo ý ở 3 tab rồi bấm \"Lưu lựa chọn hiện tại\".";
+        /// <summary>"Của tôi" chỉ có khi có file profile (cạnh exe hoặc trong ProgramData).</summary>
+        public bool HasMine => _custom != null;
 
         bool _loaded;
         public bool IsLoaded { get => _loaded; set => Set(ref _loaded, value); }
@@ -75,17 +77,18 @@ namespace WindowsOptimize.ViewModels
         bool _restore = true;
         public bool CreateRestorePoint { get => _restore; set => Set(ref _restore, value); }
         bool _enableGuard = true;
-        public bool EnableGuard { get => _enableGuard; set => Set(ref _enableGuard, value); }
+        public bool EnableGuard { get => _enableGuard; set { Set(ref _enableGuard, value); RefreshCounts(); } }
 
         // ─── Bộ đếm ────────────────────────────────────────────────────────────
-        public int RemoveCount => BloatItems.Count(i => i.IsChecked);
+        public int RemoveCount => BloatItems.Count(i => i.IsChecked && !i.IsPreBlock);
+        public int PreBlockCount => EnableGuard ? BloatItems.Count(i => i.IsChecked && i.IsPreBlock) : 0;
         public int TweakCount => TweakItems.Count(i => i.IsChange);
         public int InstallCount => AppItems.Count(i => i.IsChecked && !i.IsInstalled);
-        public bool CanStart => IsLoaded && !IsRunning && (RemoveCount + TweakCount + InstallCount) > 0;
+        public bool CanStart => IsLoaded && !IsRunning && (RemoveCount + PreBlockCount + TweakCount + InstallCount) > 0;
 
         public void RefreshCounts()
         {
-            Raise(nameof(RemoveCount)); Raise(nameof(TweakCount)); Raise(nameof(InstallCount)); Raise(nameof(CanStart));
+            Raise(nameof(RemoveCount)); Raise(nameof(PreBlockCount)); Raise(nameof(TweakCount)); Raise(nameof(InstallCount)); Raise(nameof(CanStart));
         }
 
         // ─── Tiến trình ────────────────────────────────────────────────────────
@@ -154,8 +157,12 @@ namespace WindowsOptimize.ViewModels
                     StoreOk = store;
                     StoreText = store ? "Đã có" : (IsLtsc ? "Chưa có (bản LTSC)" : "Chưa có");
                     foreach (var a in AppItems.Where(a => a.Def.AppxName != null))
-                        if (_packages.Any(p => p.Installed && p.Name.Equals(a.Def.AppxName, StringComparison.OrdinalIgnoreCase)))
-                            a.IsInstalled = true;
+                    {
+                        var pkg = _packages.FirstOrDefault(p => p.Installed && p.Name.Equals(a.Def.AppxName, StringComparison.OrdinalIgnoreCase));
+                        if (pkg == null) continue;
+                        if (a.Def.MinVersion != null && pkg.Version != null && pkg.Version < new Version(a.Def.MinVersion)) a.MarkOutdated(pkg.Version);
+                        else a.IsInstalled = true;
+                    }
                 }
                 catch (Exception ex) { BloatStatus = "Lỗi khi quét: " + ex.Message; }
             });
@@ -168,7 +175,7 @@ namespace WindowsOptimize.ViewModels
                         WingetOk = Winget.IsReady;
                         WingetText = Winget.IsReady ? $"v{Winget.Version}" : $"v{Winget.Version} (cũ, sẽ tự cập nhật)";
                         var ids = Winget.InstalledIds();
-                        foreach (var a in AppItems.Where(a => ids.Contains(a.Def.Id))) a.IsInstalled = true;
+                        foreach (var a in AppItems.Where(a => ids.Contains(a.Def.Id) && !a.IsOutdated)) a.IsInstalled = true;
                         AppStatus = $"{AppItems.Count(a => a.IsInstalled)} app trong danh sách đã có trên máy.";
                     }
                     else
@@ -199,6 +206,7 @@ namespace WindowsOptimize.ViewModels
             var groups = new List<GroupVM>();
             var matched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var removable = _packages.Where(p => !p.NonRemovable).ToList();
+            var preBlock = new GroupVM("Chưa có trên máy: chặn trước để Windows không cài vào");
 
             foreach (var g in BloatCatalog.All.GroupBy(b => b.Group))
             {
@@ -212,7 +220,13 @@ namespace WindowsOptimize.ViewModels
                         matched.Add(p.Name);
                     }
                     var present = def.Kind == BloatKind.OneDrive ? Appx.OneDrivePresent() || vm.Packages.Count > 0 : vm.Packages.Count > 0;
-                    if (!present) continue;
+                    if (!present && def.Kind == BloatKind.Copilot)
+                        vm.SetBadge("Chỉ tắt & chặn", BadgeKind.Info);   // luôn hiện: vẫn còn policy/Edge cần tắt
+                    else if (!present)
+                    {
+                        if (def.Kind == BloatKind.Appx) { vm.IsPreBlock = true; vm.Refresh(); preBlock.Items.Add(vm); }
+                        continue;
+                    }
                     vm.Refresh();
                     gv.Items.Add(vm);
                 }
@@ -237,7 +251,9 @@ namespace WindowsOptimize.ViewModels
             KeepText = keep.Count > 0 ? string.Join("  •  ", keep) : "(không tìm thấy app Microsoft nào cần giữ)";
 
             var total = groups.Sum(g => g.Items.Count);
-            BloatStatus = total == 0 ? "Máy đã sạch, không còn app rác nào trong danh sách 🎉" : $"Tìm thấy {total} app có thể gỡ.";
+            if (preBlock.Items.Count > 0) groups.Add(preBlock);
+            BloatStatus = (total == 0 ? "Máy đã sạch, không còn app rác nào trong danh sách 🎉" : $"Tìm thấy {total} app có thể gỡ.")
+                          + (preBlock.Items.Count > 0 ? $" {preBlock.Items.Count} app chưa có trên máy có thể chặn trước (cần bật \"Chặn cài lại\")." : "");
             BloatGroups = new ObservableCollection<GroupVM>(groups);
             Raise(nameof(BloatItems));
         }
@@ -254,18 +270,18 @@ namespace WindowsOptimize.ViewModels
         {
             if (scope == "all" || scope == "bloat")
                 foreach (var b in BloatItems)
-                    b.IsChecked = !b.IsCustom && (p == Preset.Mine ? (_custom?.Bloat.Contains(b.Key) ?? b.Def.Mine)
+                    b.IsChecked = !b.IsCustom && (p == Preset.Mine ? (_custom?.Bloat.Contains(b.Key) ?? false)
                                                 : p == Preset.Recommended && b.Def.Recommended);
 
             if (scope == "all" || scope == "tweak")
                 foreach (var t in TweakItems)
-                    t.IsChecked = t.IsApplied || (p == Preset.Mine ? (_custom?.Tweaks.Contains(t.Def.Id) ?? t.Def.Mine)
+                    t.IsChecked = t.IsApplied || t.Def.Applies && (p == Preset.Mine ? (_custom?.Tweaks.Contains(t.Def.Id) ?? false)
                                                 : p == Preset.Recommended && t.Def.Recommended);
 
             if (scope == "all" || scope == "app")
                 foreach (var a in AppItems.Where(a => !a.IsInstalled))
-                    a.IsChecked = p == Preset.Mine ? (_custom?.Apps.Contains(a.Def.Id) ?? a.Def.Mine)
-                                : p == Preset.Recommended && (a.Def.Popular || (a.Def.PopularLtsc && IsLtsc));
+                    a.IsChecked = p == Preset.Mine ? (_custom?.Apps.Contains(a.Def.Id) ?? false)
+                                : p == Preset.Recommended && (a.Def.Popular || (a.Def.PopularLtsc && IsLtsc) || a.IsOutdated);
 
             RefreshCounts();
         }
@@ -275,13 +291,13 @@ namespace WindowsOptimize.ViewModels
             var p = new Profile();
             foreach (var b in BloatItems.Where(b => b.IsChecked && !b.IsCustom)) p.Bloat.Add(b.Key);
             // giữ lại mục "của tôi" cũ không có trên máy này (máy này đã sạch sẵn)
-            foreach (var d in BloatCatalog.All.Where(d => !BloatItems.Any(b => b.Key == d.Key) && (_custom?.Bloat.Contains(d.Key) ?? d.Mine))) p.Bloat.Add(d.Key);
+            foreach (var d in BloatCatalog.All.Where(d => !BloatItems.Any(b => b.Key == d.Key) && (_custom?.Bloat.Contains(d.Key) ?? false))) p.Bloat.Add(d.Key);
             foreach (var t in TweakItems.Where(t => t.IsChecked)) p.Tweaks.Add(t.Def.Id);
             foreach (var a in AppItems.Where(a => a.IsChecked || a.IsInstalled)) p.Apps.Add(a.Def.Id);
             var path = p.Save();
             p.LoadedFrom = path;
             _custom = p;
-            Raise(nameof(MineSource));
+            Raise(nameof(MineSource)); Raise(nameof(HasMine));
             return path;
         }
 
@@ -307,7 +323,9 @@ namespace WindowsOptimize.ViewModels
             var installAppx = installs.Where(a => a.Def.AppxName != null).Select(a => a.Def.AppxName).ToList();
 
             // App người dùng muốn cài thì không gỡ (vd: tick gỡ Teams nhưng lại tick cài Teams)
-            var removes = BloatItems.Where(b => b.IsChecked && !b.Patterns.Any(pt => installAppx.Any(n => Appx.Like(n, pt)))).ToList();
+            var chosen = BloatItems.Where(b => b.IsChecked && !b.Patterns.Any(pt => installAppx.Any(n => Appx.Like(n, pt)))).ToList();
+            var removes = chosen.Where(b => !b.IsPreBlock).ToList();
+            var preBlocks = EnableGuard ? chosen.Where(b => b.IsPreBlock).ToList() : new List<BloatItemVM>();
             var tweaks = TweakItems.Where(t => t.IsChange).ToList();
 
             if (CreateRestorePoint && (removes.Count > 0 || tweaks.Count > 0))
@@ -316,10 +334,15 @@ namespace WindowsOptimize.ViewModels
             if (removes.Count > 0)
                 steps.Add(new Step($"Gỡ {removes.Count} app rác", ct => DoRemove(removes, ct)));
 
-            if (EnableGuard && removes.Count > 0)
+            if (EnableGuard && removes.Count + preBlocks.Count > 0)
                 steps.Add(new Step("Bật bảo vệ chống cài lại (Guard)", ct =>
                 {
-                    Guard.Enable(removes.SelectMany(r => r.Patterns), removes.SelectMany(r => r.Packages).Select(p => p.Family));
+                    var guarded = removes.Concat(preBlocks).ToList();
+                    Guard.Enable(guarded.SelectMany(r => r.Patterns),
+                        guarded.SelectMany(r => r.Packages).Select(p => p.Family)
+                               .Concat(guarded.Where(r => r.Def != null).SelectMany(r => r.Def.KnownFamilies())));
+                    foreach (var b in preBlocks) { b.SetBadge("Đã chặn trước", BadgeKind.Success); b.IsChecked = false; }
+                    if (preBlocks.Count > 0) Log.Ok($"Chặn trước {preBlocks.Count} app chưa có trên máy.");
                     RefreshGuard();
                     return true;
                 }));
@@ -351,7 +374,7 @@ namespace WindowsOptimize.ViewModels
                 }
             }
 
-            if (tweaks.Any(t => t.Def.ExplorerRestart))
+            if (tweaks.Any(t => t.Def.ExplorerRestart) || removes.Any(b => b.Def?.Kind == BloatKind.Copilot))
                 steps.Add(new Step("Làm mới Explorer", ct => { TweakEngine.RestartExplorer(); return true; }));
 
             return steps;
@@ -369,9 +392,22 @@ namespace WindowsOptimize.ViewModels
                     var vm = items.FirstOrDefault(x => x.Key == key);
                     if (vm == null) return;
                     if (status == "FAIL") { vm.SetBadge("Lỗi", BadgeKind.Danger); Log.Err("Gỡ chưa hết: " + vm.Title); }
+                    else if (status == "GONE") { vm.SetBadge("Không có trên máy", BadgeKind.Info); Log.Info($"{vm.Title}: không có trên máy, bỏ qua."); }
                     else { vm.SetBadge("Đã gỡ", BadgeKind.Success); Log.Ok("Đã gỡ " + vm.Title); }
                 }, ct);
                 ok = res.Values.All(v => v != "FAIL");
+            }
+            foreach (var cp in items.Where(b => b.Def?.Kind == BloatKind.Copilot))
+            {
+                // Policy tắt Copilot (Windows + Edge) đi kèm gỡ app; trạng thái hiện ở tab Tinh chỉnh
+                var tw = TweakItems.FirstOrDefault(t => t.Def.Id == "ai.copilot");
+                try
+                {
+                    if (tw != null) { TweakEngine.Apply(tw.Def); tw.IsApplied = TweakEngine.IsApplied(tw.Def); tw.IsChecked = tw.IsApplied; }
+                    Log.Ok("Đã tắt Copilot bằng policy (Windows, Edge).");
+                    if (cp.BadgeKind != BadgeKind.Danger) cp.SetBadge("Đã gỡ & tắt", BadgeKind.Success);
+                }
+                catch (Exception ex) { ok = false; Log.Err("Tắt Copilot: " + ex.Message); }
             }
             foreach (var od in items.Where(b => b.Def?.Kind == BloatKind.OneDrive))
             {
@@ -409,6 +445,20 @@ namespace WindowsOptimize.ViewModels
             if (!Winget.IsReady && Winget.Exe == null) { a.SetBadge("Thiếu winget", BadgeKind.Danger); return false; }
             a.SetBadge("Đang cài...", BadgeKind.Busy);
             var (ok, msg) = Winget.Install(a.Def, ct);
+            if (a.IsOutdated && a.Def.AppxName != null && a.Def.MinVersion != null)
+            {
+                // Store không nâng được bản inbox cũ (LTSC/Win10) → gỡ bản cũ rồi cài lại bản mới
+                var v = Appx.InstalledVersion(a.Def.AppxName);
+                if (v == null || v < new Version(a.Def.MinVersion))
+                {
+                    Log.Info($"{a.Title}: vẫn là bản cũ ({v}) → gỡ bản cũ và cài bản mới.");
+                    Appx.RemoveAll(a.Def.AppxName);
+                    (ok, msg) = Winget.Install(a.Def, ct);
+                    v = Appx.InstalledVersion(a.Def.AppxName);
+                    if (v == null || v < new Version(a.Def.MinVersion)) { ok = false; msg = $"Vẫn là bản cũ ({v?.ToString() ?? "chưa cài"})"; }
+                }
+                if (ok) msg = $"Đã cập nhật lên {v}";
+            }
             if (ok)
             {
                 a.IsInstalled = true;

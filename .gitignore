@@ -8,3 +8,4 @@ dist/
 *.iso
 *.vhdx
 WindowsOptimize.profile.txt
+!profiles/WindowsOptimize.profile.txt

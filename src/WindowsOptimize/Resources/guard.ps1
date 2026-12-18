@@ -26,12 +26,15 @@ $removed = 0
 foreach ($n in $names) {
     foreach ($p in @(Get-AppxPackage -AllUsers -Name $n)) {
         if ($p.NonRemovable) { continue }
-        Remove-AppxPackage -Package $p.PackageFullName -AllUsers
-        if ($?) { $removed++; Write-GuardLog "Gỡ lại: $($p.PackageFullName)" }
+        try { Remove-AppxPackage -Package $p.PackageFullName -AllUsers -ErrorAction Stop; $removed++; Write-GuardLog "Gỡ lại: $($p.PackageFullName)" }
+        catch {
+            # 0x80073CF1: gói không còn tồn tại → không phải lỗi
+            if ($_.Exception.HResult -ne -2147009295) { Write-GuardLog "Không gỡ được $($p.PackageFullName): $($_.Exception.Message)" }
+        }
     }
     foreach ($v in @($prov | Where-Object { $_.DisplayName -like $n })) {
-        Remove-AppxProvisionedPackage -Online -PackageName $v.PackageName -AllUsers | Out-Null
-        if ($?) { $removed++; Write-GuardLog "Bỏ provisioned: $($v.PackageName)" }
+        try { Remove-AppxProvisionedPackage -Online -PackageName $v.PackageName -AllUsers -ErrorAction Stop | Out-Null; $removed++; Write-GuardLog "Bỏ provisioned: $($v.PackageName)" }
+        catch { Write-GuardLog "Không bỏ được provisioned $($v.PackageName): $($_.Exception.Message)" }
     }
 }
 

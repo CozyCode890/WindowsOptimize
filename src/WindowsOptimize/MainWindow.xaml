@@ -119,30 +119,30 @@
                         <Border Style="{StaticResource Panel}" Margin="0,0,9,0" BorderBrush="{StaticResource AccentSoft}">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE735;" FontFamily="{StaticResource Icons}" FontSize="18" Foreground="#FFC75A" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Cấu hình của tôi" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0"/>
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource Sub}" Margin="0,8,0,4"
-                                           Text="Gỡ sạch app rác (cả OneDrive, Xbox), tắt widget/theo dõi/quảng cáo, dark mode, hiện đuôi file và cài bộ app quen thuộc của bạn."/>
-                                <TextBlock Text="{Binding MineSource}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,14"/>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Style="{StaticResource BtnPrimary}" Content="Chạy ngay  ▶" Tag="mine" Click="RunPreset_Click" IsEnabled="{Binding IsLoaded}"/>
-                                    <Button Style="{StaticResource Btn}" Content="Chọn &amp; xem lại" Margin="8,0,0,0" Tag="all:mine" Click="Preset_Click" IsEnabled="{Binding IsLoaded}"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Panel}" Margin="9,0,0,0">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE8E1;" FontFamily="{StaticResource Icons}" FontSize="18" Foreground="{StaticResource Good}" VerticalAlignment="Center"/>
                                     <TextBlock Text="Đề xuất" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource Sub}" Margin="0,8,0,4"
-                                           Text="An toàn cho mọi người: gỡ app rác phổ biến, tắt quảng cáo, Copilot, Recall và theo dõi. Giữ OneDrive, Xbox. Cài Chrome, Zalo, UniKey, VLC, 7-Zip, UltraViewer..."/>
+                                           Text="Hợp với mọi máy: gỡ app rác phổ biến và chặn trước app chưa có, gỡ Copilot, tắt quảng cáo, Recall, theo dõi và hộp thoại UAC. Giữ OneDrive, Xbox. Cài Chrome, Zalo, UniKey, VLC, 7-Zip, UltraViewer... Trên LTSC cài thêm Photos, Snipping Tool bản mới."/>
                                 <TextBlock Text="Phù hợp cài cho người thân, khách hàng" Style="{StaticResource Label}" Margin="0,0,0,14"/>
                                 <StackPanel Orientation="Horizontal">
                                     <Button Style="{StaticResource BtnPrimary}" Content="Chạy ngay  ▶" Tag="recommended" Click="RunPreset_Click" IsEnabled="{Binding IsLoaded}"/>
                                     <Button Style="{StaticResource Btn}" Content="Chọn &amp; xem lại" Margin="8,0,0,0" Tag="all:recommended" Click="Preset_Click" IsEnabled="{Binding IsLoaded}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Panel}" Margin="9,0,0,0" Visibility="{Binding HasMine, Converter={StaticResource BoolVis}}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE735;" FontFamily="{StaticResource Icons}" FontSize="18" Foreground="#FFC75A" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Của tôi" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Sub}" Margin="0,8,0,4"
+                                           Text="Bộ bạn đã lưu (file WindowsOptimize.profile.txt cạnh exe)."/>
+                                <TextBlock Text="{Binding MineSource}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource BtnPrimary}" Content="Chạy ngay  ▶" Tag="mine" Click="RunPreset_Click" IsEnabled="{Binding IsLoaded}"/>
+                                    <Button Style="{StaticResource Btn}" Content="Chọn &amp; xem lại" Margin="8,0,0,0" Tag="all:mine" Click="Preset_Click" IsEnabled="{Binding IsLoaded}"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -205,8 +205,8 @@
                     <TextBlock Text="Gỡ app rác" Style="{StaticResource H1}"/>
                     <TextBlock Text="{Binding BloatStatus}" Style="{StaticResource Sub}" Margin="0,6,0,14"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                        <Button Style="{StaticResource BtnChip}" Content="★  Của tôi" Tag="bloat:mine" Click="Preset_Click"/>
                         <Button Style="{StaticResource BtnChip}" Content="Đề xuất" Tag="bloat:recommended" Click="Preset_Click"/>
+                        <Button Style="{StaticResource BtnChip}" Content="★  Của tôi" Tag="bloat:mine" Click="Preset_Click" Visibility="{Binding HasMine, Converter={StaticResource BoolVis}}"/>
                         <Button Style="{StaticResource BtnChip}" Content="Bỏ chọn hết" Tag="bloat:none" Click="Preset_Click"/>
                     </StackPanel>
                     <Border Background="{StaticResource GoodSoft}" CornerRadius="8" Padding="14,10" Margin="0,0,10,18">
@@ -231,8 +231,8 @@
                     <TextBlock Style="{StaticResource Sub}" Margin="0,6,0,14"
                                Text="Ô có tick = muốn bật. Nhãn &quot;Đang bật&quot; là trạng thái thật trên máy. Bỏ tick 1 ô đang bật để hoàn tác về mặc định của Windows. Di chuột vào ô để xem chính xác khoá registry."/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-                        <Button Style="{StaticResource BtnChip}" Content="★  Của tôi" Tag="tweak:mine" Click="Preset_Click"/>
                         <Button Style="{StaticResource BtnChip}" Content="Đề xuất" Tag="tweak:recommended" Click="Preset_Click"/>
+                        <Button Style="{StaticResource BtnChip}" Content="★  Của tôi" Tag="tweak:mine" Click="Preset_Click" Visibility="{Binding HasMine, Converter={StaticResource BoolVis}}"/>
                         <Button Style="{StaticResource BtnChip}" Content="Giữ nguyên như hiện tại" Tag="tweak:current" Click="Preset_Click"/>
                     </StackPanel>
                     <ItemsControl x:Name="TweakList" ItemsSource="{Binding TweakGroups}" ItemTemplate="{StaticResource GroupTemplate}" Tag="350" SizeChanged="List_SizeChanged"/>
@@ -247,8 +247,8 @@
                     <DockPanel Margin="0,0,10,18">
                         <TextBox x:Name="SearchBox" DockPanel.Dock="Right" Width="240" Style="{StaticResource Search}" TextChanged="Search_TextChanged"/>
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource BtnChip}" Content="★  Của tôi" Tag="app:mine" Click="Preset_Click"/>
                             <Button Style="{StaticResource BtnChip}" Content="Phổ biến" Tag="app:recommended" Click="Preset_Click"/>
+                            <Button Style="{StaticResource BtnChip}" Content="★  Của tôi" Tag="app:mine" Click="Preset_Click" Visibility="{Binding HasMine, Converter={StaticResource BoolVis}}"/>
                             <Button Style="{StaticResource BtnChip}" Content="Bỏ chọn hết" Tag="app:none" Click="Preset_Click"/>
                         </StackPanel>
                     </DockPanel>
@@ -359,7 +359,7 @@
                     </Button>
                     <WrapPanel VerticalAlignment="Center">
                         <TextBlock VerticalAlignment="Center" Margin="0,0,22,0">
-                            <Run Text="Gỡ " Foreground="{StaticResource Text2}"/><Run Text="{Binding RemoveCount, Mode=OneWay}" FontWeight="Bold"/><Run Text=" app" Foreground="{StaticResource Text2}"/>
+                            <Run Text="Gỡ " Foreground="{StaticResource Text2}"/><Run Text="{Binding RemoveCount, Mode=OneWay}" FontWeight="Bold"/><Run Text=" app" Foreground="{StaticResource Text2}"/><Run Text=" · chặn trước " Foreground="{StaticResource Text2}"/><Run Text="{Binding PreBlockCount, Mode=OneWay}" FontWeight="Bold"/>
                         </TextBlock>
                         <TextBlock VerticalAlignment="Center" Margin="0,0,22,0">
                             <Run Text="Tinh chỉnh " Foreground="{StaticResource Text2}"/><Run Text="{Binding TweakCount, Mode=OneWay}" FontWeight="Bold"/><Run Text=" thay đổi" Foreground="{StaticResource Text2}"/>

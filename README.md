@@ -23,10 +23,10 @@ irm https://github.com/CozyCode890/WindowsOptimize/releases/latest/download/run.
 
 | Tab | Làm gì |
 |---|---|
-| **Tổng quan** | 2 nút 1-click: **Của tôi** và **Đề xuất**. Trạng thái bản quyền, winget, Store, Guard. |
-| **Gỡ app rác** | Chỉ liệt kê app *thực sự có trên máy*. Nhóm theo: quảng cáo/app tài trợ, app Microsoft ít dùng, AI/Copilot, Phone Link/OneDrive, Xbox, tiện ích tuỳ chọn. App lạ khác trên máy được liệt kê riêng và không tự tick. |
-| **Riêng tư & tinh chỉnh** | 46 tinh chỉnh kiểu RyTuneX: quảng cáo, telemetry, Copilot/Recall, widget, Bing trong Start, Explorer, dark mode... Hiện **trạng thái thật** trên máy (đọc registry), bỏ tick để hoàn tác. |
-| **Cài ứng dụng** | ~110 app qua winget/Store, có ô tìm kiếm. App đã cài được đánh dấu và bỏ qua. |
+| **Tổng quan** | Nút 1-click **Đề xuất** (và **Của tôi** nếu có file profile). Trạng thái bản quyền, winget, Store, Guard. |
+| **Gỡ app rác** | Liệt kê app *thực sự có trên máy*, nhóm theo: quảng cáo/app tài trợ, app Microsoft ít dùng, AI/Copilot, Phone Link/OneDrive, Xbox, tiện ích tuỳ chọn. **Copilot** là 1 mục gỡ trọn gói (app + M365 Copilot + policy Windows/Edge), luôn hiện. App rác *chưa có* trên máy nằm ở nhóm "chặn trước". App lạ khác được liệt kê riêng và không tự tick. App không tồn tại được báo "Không có trên máy", không báo lỗi. |
+| **Riêng tư & tinh chỉnh** | Tinh chỉnh chọn lọc từ RyTuneX, WinUtil, Win11Debloat: quảng cáo, telemetry, Copilot/Recall, widget, Bing trong Start, UAC, Explorer, dark mode... Hiện **trạng thái thật** trên máy (đọc registry), bỏ tick để hoàn tác. Mục không có trên bản Windows đang chạy bị làm xám. |
+| **Cài ứng dụng** | ~110 app qua winget/Store, có ô tìm kiếm. App đã cài được đánh dấu và bỏ qua; app đã có nhưng cài ngoài winget được báo "Đã có sẵn" chứ không báo lỗi. App Microsoft bản cũ (LTSC/Win10) được đánh dấu "Bản cũ" và thay bằng bản Store mới. |
 | **Công cụ** | Mở MAS, cài/sửa winget, cài Microsoft Store cho LTSC, bật/tắt Guard, điểm khôi phục, nhật ký. |
 
 ### Luôn giữ lại
@@ -39,11 +39,14 @@ Các app này không bao giờ xuất hiện ở tab gỡ, và Guard không bao 
 
 | | Gỡ app | Tinh chỉnh | Cài app |
 |---|---|---|---|
-| **Của tôi** | Gỡ sạch, gồm cả OneDrive, Xbox, Phone Link, Sticky Notes, Clock | Đúng cấu hình đang dùng trên máy chủ repo (đọc từ registry thật) | Bộ app của chủ repo (cờ `mine: true` trong [AppCatalog.cs](src/WindowsOptimize/Catalog/AppCatalog.cs)) |
-| **Đề xuất** | Chỉ app rác an toàn để gỡ; giữ OneDrive, Xbox, Phone Link | Tắt quảng cáo, theo dõi, Copilot/Recall, widget, Bing; hiện đuôi file | Chrome, Zalo, Telegram, UniKey, UltraViewer, VLC, 7-Zip, Foxit, VC++/.NET runtime. Trên LTSC thêm Photos, Calculator, Snipping Tool, Notepad, Paint, Media Player, codec. |
+| **Đề xuất** (mặc định) | App rác an toàn để gỡ, gỡ Copilot; chặn trước app rác chưa có; giữ OneDrive, Xbox, Phone Link | Tắt quảng cáo, theo dõi, Copilot/Recall, widget, Bing, hộp thoại UAC; hiện đuôi file | Chrome, Zalo, Telegram, UniKey, UltraViewer, VLC, 7-Zip, Foxit, VC++/.NET runtime. Trên LTSC thêm Photos, Calculator, Snipping Tool, Notepad, Paint, Media Player, codec. |
+| **Của tôi** | Theo file `WindowsOptimize.profile.txt` | Theo file | Theo file |
 
-Muốn đổi bộ "Của tôi" mà không build lại: tick theo ý → **Công cụ → Lưu lựa chọn hiện tại**.
-File `WindowsOptimize.profile.txt` được tạo cạnh exe; mang cả 2 file sang máy khác là dùng được.
+"Đề xuất" tắt hộp thoại UAC (*Choose when to be notified about changes to your computer* = Never): app xin quyền admin
+sẽ được chạy luôn, không hỏi. `EnableLUA` vẫn giữ nguyên để app Store chạy bình thường. Muốn giữ UAC thì bỏ tick ở tab tinh chỉnh.
+
+"Của tôi" chỉ hiện khi có file `WindowsOptimize.profile.txt` cạnh exe (hoặc trong `C:\ProgramData\WindowsOptimize`).
+Tạo file: tick theo ý → **Công cụ → Lưu lựa chọn hiện tại**. Bộ của chủ repo ở [profiles/WindowsOptimize.profile.txt](profiles/WindowsOptimize.profile.txt).
 
 ## Chặn cài lại qua Windows Update (Guard)
 
@@ -53,6 +56,13 @@ Khi bật ô **Chặn cài lại** (mặc định), các app đã gỡ được 
 2. Policy `RemoveDefaultMicrosoftStorePackages` (Windows 11 25H2+, có hiệu lực trên Enterprise/Education).
 3. Tắt Consumer Features và silent install cho cả user hiện tại lẫn user mới (`C:\Users\Default`), đồng thời xoá trigger tự cài Outlook mới/Dev Home.
 4. Task `\WindowsOptimize\AppGuard` chạy bằng SYSTEM khi khởi động, khi đăng nhập, hằng ngày và **sau mỗi lần Windows Update cài xong**, tự gỡ lại nếu app vẫn lọt vào. Nhật ký ghi ở `C:\ProgramData\WindowsOptimize\guard.log`.
+
+App rác **chưa có** trên máy (ví dụ bản Windows này chưa đẩy xuống) cũng chặn trước được: tick ở nhóm "Chưa có trên máy" (preset Đề xuất tự tick).
+
+Guard **chạy độc lập với exe**: xoá `WindowsOptimize.exe` thì Guard vẫn chạy. Cách gỡ:
+
+- `WindowsOptimize.exe --disable-guard`, hoặc mở exe → **Công cụ → Tắt & bỏ chặn tất cả**;
+- không còn exe: `schtasks /delete /tn "\WindowsOptimize\AppGuard" /f` rồi xoá `C:\ProgramData\WindowsOptimize` (khoá Deprovisioned không cản cài app từ Store, chỉ cản Windows tự cài lại khi nâng cấp).
 
 Muốn cài lại 1 app đã chặn: tick nó ở tab **Cài ứng dụng** (tự bỏ chặn), hoặc **Công cụ → Tắt & bỏ chặn tất cả**.
 
@@ -75,6 +85,7 @@ MAS là script mã nguồn mở của bên thứ ba có menu riêng; WindowsOpti
 ```text
 WindowsOptimize.exe --auto mine|recommended [--no-debloat] [--no-tweaks] [--no-apps] [--no-guard] [--no-restore] [--log file]
 WindowsOptimize.exe --report file
+WindowsOptimize.exe --disable-guard
 ```
 
 ## Build
@@ -98,6 +109,16 @@ pwsh -File tools\Test-InVM.ps1 -Restore
 ```
 
 Kết quả: [docs/fresh-install-apps.md](docs/fresh-install-apps.md).
+
+### Cập nhật catalog theo WinUtil / Win11Debloat
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\Sync-Upstream.ps1 -OutFile upstream-diff.txt
+```
+
+Script tải danh sách app và tinh chỉnh của [WinUtil](https://github.com/ChrisTitusTech/winutil) và [Win11Debloat](https://github.com/Raphire/Win11Debloat),
+in ra gói Appx và giá trị registry họ dùng mà catalog chưa có, để duyệt tay. Mỗi tinh chỉnh có `MinBuild`/`MaxBuild`
+trong [TweakCatalog.cs](src/WindowsOptimize/Catalog/TweakCatalog.cs) để chỉ áp dụng cho đúng bản Windows.
 
 ## Cấu trúc
 

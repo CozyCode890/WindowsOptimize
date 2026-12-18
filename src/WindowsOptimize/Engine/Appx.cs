@@ -18,6 +18,7 @@ namespace WindowsOptimize.Engine
         public bool Provisioned;   // có trong Get-AppxProvisionedPackage (sẽ cài cho user mới)
         public string ProvisionedName;
         public string DisplayName;  // tên trong Start menu (nếu có)
+        public Version Version;
     }
 
     public static class Appx
@@ -29,7 +30,7 @@ namespace WindowsOptimize.Engine
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $pk = if ($admin) { Get-AppxPackage -AllUsers } else { Get-AppxPackage }
 $pk | ForEach-Object {
-  'P|' + $_.Name + '|' + $_.PackageFullName + '|' + $_.PackageFamilyName + '|' + $_.NonRemovable + '|' + $_.IsFramework + '|' + $_.SignatureKind
+  'P|' + $_.Name + '|' + $_.PackageFullName + '|' + $_.PackageFamilyName + '|' + $_.NonRemovable + '|' + $_.IsFramework + '|' + $_.SignatureKind + '|' + $_.Version
 }
 if ($admin) { Get-AppxProvisionedPackage -Online | ForEach-Object { 'V|' + $_.DisplayName + '|' + $_.PackageName } }
 try { Get-StartApps | Where-Object { $_.AppID -like '*!*' } | ForEach-Object { 'S|' + $_.AppID.Split('!')[0] + '|' + $_.Name } } catch { }
@@ -50,6 +51,8 @@ try { Get-StartApps | Where-Object { $_.AppID -like '*!*' } | ForEach-Object { '
                     p.IsFramework = f[5].Equals("True", StringComparison.OrdinalIgnoreCase);
                     p.SignatureKind = f[6];
                     p.Installed = true;
+                    // nhiều bản cùng tên (user khác nhau) → giữ bản cao nhất
+                    if (f.Length >= 8 && System.Version.TryParse(f[7], out var v) && (p.Version == null || v > p.Version)) p.Version = v;
                 }
                 else if (f.Length >= 3 && f[0] == "S")
                 {
@@ -82,6 +85,24 @@ try { Get-StartApps | Where-Object { $_.AppID -like '*!*' } | ForEach-Object { '
             return Regex.IsMatch(name, rx, RegexOptions.IgnoreCase);
         }
 
+        /// <summary>Bản cao nhất của gói đang cài (mọi user), null nếu chưa cài.</summary>
+        public static Version InstalledVersion(string name)
+        {
+            var r = Shell.PowerShell($"Get-AppxPackage -AllUsers -Name {Shell.Q(name)} | ForEach-Object {{ $_.Version.ToString() }}", timeoutMs: 60000);
+            Version best = null;
+            foreach (var l in r.Output.Split('\n'))
+                if (System.Version.TryParse(l.Trim(), out var v) && (best == null || v > best)) best = v;
+            return best;
+        }
+
+        /// <summary>Gỡ mọi bản của 1 gói (dùng khi thay app inbox cũ bằng bản Store mới).</summary>
+        public static void RemoveAll(string name)
+        {
+            Shell.PowerShell($@"foreach ($p in @(Get-AppxPackage -AllUsers -Name {Shell.Q(name)})) {{
+  try {{ Remove-AppxPackage -Package $p.PackageFullName -AllUsers -ErrorAction Stop }} catch {{ Remove-AppxPackage -Package $p.PackageFullName -ErrorAction SilentlyContinue }}
+}}", Log.Info, default, 10 * 60 * 1000);
+        }
+
         public static bool IsInstalled(string name)
         {
             var r = Shell.PowerShell($"if (Get-AppxPackage -AllUsers -Name {Shell.Q(name)}) {{ 'YES' }}", timeoutMs: 60000);
@@ -98,28 +119,40 @@ try { Get-StartApps | Where-Object { $_.AppID -like '*!*' } | ForEach-Object { '
             var sb = new System.Text.StringBuilder();
             sb.AppendLine(@"
 $prov = @(Get-AppxProvisionedPackage -Online)
+# 0x80073CF1 = gói không tồn tại (đã gỡ / chỉ còn bản ghi của user khác): không phải lỗi gỡ
+function Test-NotFound($err) { $h = $err.Exception.HResult; return ($h -eq -2147009295) -or ($err.Exception.Message -match '0x80073CF1') }
 function Remove-Group([string]$key, [string[]]$patterns) {
-  $found = $false; $failed = $false
+  $found = $false; $removed = $false; $errs = @()
   foreach ($n in $patterns) {
     foreach ($p in @(Get-AppxPackage -AllUsers -Name $n)) {
       if ($p.NonRemovable) { continue }
       $found = $true
-      try { Remove-AppxPackage -Package $p.PackageFullName -AllUsers -ErrorAction Stop }
+      try { Remove-AppxPackage -Package $p.PackageFullName -AllUsers -ErrorAction Stop; $removed = $true }
       catch {
-        try { Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop }
-        catch { $failed = $true; Write-Output ('WARN|' + $key + '|' + $p.Name + ': ' + $_.Exception.Message) }
+        if (Test-NotFound $_) { continue }
+        try { Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop; $removed = $true }
+        catch { if (-not (Test-NotFound $_)) { $errs += ($p.Name + ': ' + $_.Exception.Message) } }
       }
     }
     foreach ($v in @($prov | Where-Object { $_.DisplayName -like $n })) {
       $found = $true
-      try { Remove-AppxProvisionedPackage -Online -PackageName $v.PackageName -AllUsers -ErrorAction Stop | Out-Null }
+      try { Remove-AppxProvisionedPackage -Online -PackageName $v.PackageName -AllUsers -ErrorAction Stop | Out-Null; $removed = $true }
       catch {
-        try { Remove-AppxProvisionedPackage -Online -PackageName $v.PackageName -ErrorAction Stop | Out-Null }
-        catch { $failed = $true; Write-Output ('WARN|' + $key + '|' + $v.DisplayName + ': ' + $_.Exception.Message) }
+        try { Remove-AppxProvisionedPackage -Online -PackageName $v.PackageName -ErrorAction Stop | Out-Null; $removed = $true }
+        catch { if (-not (Test-NotFound $_)) { $errs += ($v.DisplayName + ': ' + $_.Exception.Message) } }
       }
     }
   }
-  if (-not $found) { 'SKIP|' + $key } elseif ($failed) { 'FAIL|' + $key } else { 'OK|' + $key }
+  if (-not $found) { 'GONE|' + $key; return }
+  # Đánh giá theo kết quả thật: còn gói nào trên máy không?
+  $left = @(foreach ($n in $patterns) { Get-AppxPackage -AllUsers -Name $n | Where-Object { -not $_.NonRemovable } })
+  $leftProv = @(Get-AppxProvisionedPackage -Online | Where-Object { $d = $_.DisplayName; $patterns | Where-Object { $d -like $_ } })
+  if ($left.Count -eq 0 -and $leftProv.Count -eq 0) { if ($removed) { 'OK|' + $key } else { 'GONE|' + $key } }
+  else {
+    foreach ($e in $errs) { Write-Output ('WARN|' + $key + '|' + $e) }
+    foreach ($l in $left) { Write-Output ('WARN|' + $key + '|Vẫn còn: ' + $l.PackageFullName) }
+    'FAIL|' + $key
+  }
 }");
             foreach (var it in items)
                 sb.AppendLine($"Remove-Group {Shell.Q(it.Key)} {Shell.QList(it.Patterns)}");
@@ -130,7 +163,7 @@ function Remove-Group([string]$key, [string[]]$patterns) {
                 var f = line.Trim().Split(new[] { '|' }, 3);
                 if (f.Length < 2) return;
                 if (f[0] == "WARN") { Log.Warn(f.Length > 2 ? f[2] : f[1]); return; }
-                if (f[0] == "OK" || f[0] == "FAIL" || f[0] == "SKIP")
+                if (f[0] == "OK" || f[0] == "FAIL" || f[0] == "GONE")
                 {
                     results[f[1]] = f[0];
                     onResult?.Invoke(f[1], f[0]);

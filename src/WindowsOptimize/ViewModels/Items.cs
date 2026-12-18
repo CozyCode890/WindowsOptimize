@@ -49,6 +49,8 @@ namespace WindowsOptimize.ViewModels
         public System.Collections.Generic.List<AppxPkg> Packages { get; } = new System.Collections.Generic.List<AppxPkg>();
         public string Key => Def?.Key ?? Patterns[0];
         public bool IsCustom { get; }   // gói không có trong danh mục ("Ứng dụng khác")
+        /// <summary>Máy chưa có app này: không gỡ, chỉ chặn trước để Windows Update/Store không cài vào.</summary>
+        public bool IsPreBlock { get; set; }
         public string[] Patterns { get; }
 
         public BloatItemVM(BloatDef def)
@@ -72,6 +74,7 @@ namespace WindowsOptimize.ViewModels
         {
             Tooltip = string.Join("\n", Packages.Select(p => p.FullName ?? p.ProvisionedName ?? p.Name));
             if (Def?.Kind == BloatKind.OneDrive) Tooltip = "OneDrive (Win32) + Microsoft.OneDriveSync";
+            if (Packages.Count == 0 && Def != null) Tooltip = "Chưa có trên máy. Mẫu chặn: " + string.Join(", ", Def.Patterns);
             Raise(nameof(Tooltip));
         }
 
@@ -112,6 +115,7 @@ namespace WindowsOptimize.ViewModels
 
         public void UpdateBadge()
         {
+            if (!Def.Applies && !IsApplied) { IsEnabled = false; SetBadge("Không áp dụng cho bản này", BadgeKind.None); Tooltip = Def.AppliesText; Raise(nameof(Tooltip)); return; }
             if (IsApplied && IsChecked) SetBadge("Đang bật", BadgeKind.Success);
             else if (IsApplied && !IsChecked) SetBadge("Sẽ hoàn tác", BadgeKind.Warn);
             else if (!IsApplied && IsChecked) SetBadge("Sẽ bật", BadgeKind.Info);
@@ -132,6 +136,16 @@ namespace WindowsOptimize.ViewModels
                 IsEnabled = !value;
                 if (value) { IsChecked = false; SetBadge("Đã cài", BadgeKind.Success); }
             }
+        }
+
+        /// <summary>Máy có app nhưng là bản cũ (inbox LTSC/Win10): sẽ cài bản mới thay thế.</summary>
+        public bool IsOutdated { get; private set; }
+        public void MarkOutdated(Version v)
+        {
+            IsOutdated = true;
+            SetBadge("Bản cũ – nên cập nhật", BadgeKind.Warn);
+            Tooltip += $"\nĐang có bản {v}, cần ≥ {Def.MinVersion}";
+            Raise(nameof(Tooltip));
         }
 
         public AppItemVM(AppDef d)

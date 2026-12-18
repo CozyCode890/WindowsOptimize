@@ -13,10 +13,11 @@ namespace WindowsOptimize
     /// Chạy không giao diện (cho script/triển khai hàng loạt/kiểm thử):
     ///   WindowsOptimize.exe --auto mine|recommended [--no-debloat] [--no-tweaks] [--no-apps] [--no-guard] [--no-restore] [--log file]
     ///   WindowsOptimize.exe --report file      (xuất danh sách app/tinh chỉnh/trạng thái hiện tại)
+    ///   WindowsOptimize.exe --disable-guard    (tắt Guard và bỏ mọi khoá chặn cài lại)
     /// </summary>
     public static class Headless
     {
-        public static bool Wants(string[] args) => args.Any(a => a == "--auto" || a == "--report");
+        public static bool Wants(string[] args) => args.Any(a => a == "--auto" || a == "--report" || a == "--disable-guard");
 
         static string Arg(string[] args, string name)
         {
@@ -38,6 +39,8 @@ namespace WindowsOptimize
 
         static int RunCore(string[] args)
         {
+            if (args.Contains("--disable-guard")) { Guard.Disable(); return 0; }
+
             // Chạy toàn bộ trên thread pool để await bên trong không cần Dispatcher
             return Task.Run(async () =>
             {
@@ -52,6 +55,11 @@ namespace WindowsOptimize
                 }
 
                 var preset = (Arg(args, "--auto") ?? "recommended").ToLowerInvariant() == "mine" ? Preset.Mine : Preset.Recommended;
+                if (preset == Preset.Mine && !vm.HasMine)
+                {
+                    Log.Err("--auto mine cần file " + Profile.FileName + " cạnh exe (hoặc trong ProgramData\\WindowsOptimize).");
+                    return 2;
+                }
                 vm.ApplyPreset(preset);
                 if (args.Contains("--no-debloat")) vm.ApplyPreset(Preset.None, "bloat");
                 if (args.Contains("--no-tweaks")) vm.ApplyPreset(Preset.Current, "tweak");
@@ -83,11 +91,11 @@ namespace WindowsOptimize
             sb.AppendLine("## Bloat found");
             foreach (var g in vm.BloatGroups)
                 foreach (var i in g.Items.Cast<BloatItemVM>())
-                    sb.AppendLine($"[{g.Name}] {i.Title} | rec={i.Def?.Recommended} mine={i.Def?.Mine} | {string.Join(", ", i.Packages.Select(p => p.Name + (p.Installed ? "" : "(prov)")))}");
+                    sb.AppendLine($"[{g.Name}] {i.Title} | rec={i.Def?.Recommended} preblock={i.IsPreBlock} | {string.Join(", ", i.Packages.Select(p => p.Name + (p.Installed ? "" : "(prov)")))}");
             sb.AppendLine();
             sb.AppendLine("## Tweaks");
             foreach (var t in vm.TweakItems)
-                sb.AppendLine($"{(t.IsApplied ? "[x]" : "[ ]")} {t.Def.Id} {t.Title}");
+                sb.AppendLine($"{(t.IsApplied ? "[x]" : "[ ]")} {t.Def.Id} {t.Title}{(t.Def.Applies ? "" : " (không áp dụng: " + t.Def.AppliesText + ")")}");
             sb.AppendLine();
             sb.AppendLine("## Apps installed (from catalog)");
             foreach (var a in vm.AppItems.Where(a => a.IsInstalled))
